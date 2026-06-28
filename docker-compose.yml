@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cvw-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cvw
+      POSTGRES_PASSWORD: cvw_dev
+      POSTGRES_DB: cursor_agent_control_plane
+    ports:
+      - "55432:5432"
+    volumes:
+      - cvw_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cvw -d cursor_agent_control_plane"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: cvw-redis
+    restart: unless-stopped
+    ports:
+      - "56379:6379"
+    volumes:
+      - cvw_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  cvw_postgres_data:
+  cvw_redis_data:

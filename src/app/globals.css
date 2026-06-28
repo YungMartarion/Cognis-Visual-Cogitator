@@ -1,0 +1,540 @@
+@import "tailwindcss";
+
+:root {
+  --matrix-bg: #020a04;
+  --matrix-surface: #041208;
+  --matrix-panel: #071a0c;
+  --matrix-border: #0f3d1a;
+  --matrix-green: #00ff41;
+  --matrix-green-dim: #00c934;
+  --matrix-amber: #ffb000;
+  --matrix-red: #ff3b3b;
+  --matrix-text: #b8f5c8;
+  --matrix-muted: #5a8f66;
+}
+
+@theme inline {
+  --color-background: var(--matrix-bg);
+  --color-foreground: var(--matrix-text);
+  --color-surface: var(--matrix-surface);
+  --color-panel: var(--matrix-panel);
+  --color-border: var(--matrix-border);
+  --color-matrix: var(--matrix-green);
+  --color-matrix-dim: var(--matrix-green-dim);
+  --color-amber: var(--matrix-amber);
+  --color-danger: var(--matrix-red);
+  --color-muted: var(--matrix-muted);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  background: radial-gradient(ellipse at top, #041808 0%, var(--matrix-bg) 55%);
+  color: var(--matrix-text);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--matrix-green) 35%, transparent);
+}
+
+.pixel-border {
+  border: 2px solid var(--matrix-border);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--matrix-green) 12%, transparent),
+    0 0 24px color-mix(in srgb, var(--matrix-green) 8%, transparent);
+}
+
+.status-pulse {
+  animation: pulse-green 2s ease-in-out infinite;
+}
+
+@keyframes pulse-green {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.scanlines::before {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    color-mix(in srgb, var(--matrix-green) 3%, transparent) 2px,
+    color-mix(in srgb, var(--matrix-green) 3%, transparent) 4px
+  );
+  opacity: 0.25;
+  z-index: 50;
+}
+
+/* ── Office Mode ───────────────────────────────────────────── */
+
+.office-view {
+  position: relative;
+}
+
+.office-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.office-telemetry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--matrix-border);
+  background: color-mix(in srgb, var(--matrix-panel) 80%, transparent);
+}
+
+.office-telemetry-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--matrix-muted);
+}
+
+.office-select {
+  image-rendering: pixelated;
+}
+
+.office-floor-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+@media (min-width: 1024px) {
+  .office-floor-wrap {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+}
+
+.office-floor {
+  position: relative;
+  flex: 1;
+  min-height: 480px;
+  padding: 1rem;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 15px,
+      color-mix(in srgb, var(--matrix-border) 35%, transparent) 15px,
+      color-mix(in srgb, var(--matrix-border) 35%, transparent) 16px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 15px,
+      color-mix(in srgb, var(--matrix-border) 35%, transparent) 15px,
+      color-mix(in srgb, var(--matrix-border) 35%, transparent) 16px
+    ),
+    radial-gradient(
+      ellipse at 50% 30%,
+      color-mix(in srgb, var(--matrix-green) 4%, var(--matrix-bg)) 0%,
+      var(--matrix-bg) 70%
+    );
+  display: grid;
+  grid-template-areas:
+    "plan-label plan-label plan-label plan-label"
+    "orch       orch       pm         arch"
+    "dev-label  dev-label  dev-label  dev-label"
+    "tl         be         fe         fs"
+    "qa-label   qa-label   qa-label   qa-label"
+    "qa         rev        res        ops"
+    "ops-label  ops-label  ops-label  ops-label"
+    ".          doc        doc        .";
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  image-rendering: pixelated;
+}
+
+.office-zone-label {
+  z-index: 1;
+  align-self: end;
+  padding: 0 0.25rem 0.15rem;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--matrix-muted) 85%, transparent);
+}
+
+.office-legend {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background: color-mix(in srgb, var(--matrix-panel) 90%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .office-legend {
+    width: 11rem;
+    flex-shrink: 0;
+  }
+}
+
+/* Pixel avatars */
+.office-avatar {
+  --pixel-size: 3px;
+  position: relative;
+  width: calc(var(--pixel-size) * 8);
+  height: calc(var(--pixel-size) * 8);
+  margin-top: 0.35rem;
+  image-rendering: pixelated;
+}
+
+.office-avatar-pixel {
+  position: absolute;
+  top: calc(var(--py) * var(--pixel-size));
+  left: calc(var(--px) * var(--pixel-size));
+  width: var(--pixel-size);
+  height: var(--pixel-size);
+  background: currentColor;
+}
+
+.office-avatar-idle {
+  color: var(--matrix-muted);
+}
+
+.office-avatar-live {
+  color: var(--matrix-green-dim);
+}
+
+.office-avatar-running {
+  color: var(--matrix-green);
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--matrix-green) 50%, transparent));
+}
+
+.office-avatar-blocked {
+  color: var(--matrix-amber);
+}
+
+.office-avatar-failed {
+  color: var(--matrix-red);
+}
+
+.office-avatar-vacant {
+  border: 2px dashed color-mix(in srgb, var(--matrix-border) 80%, transparent);
+  background: color-mix(in srgb, var(--matrix-surface) 50%, transparent);
+}
+
+/* Agent desks */
+.office-desk {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0.6rem 0.65rem;
+  text-align: left;
+  border: 2px solid var(--matrix-border);
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, var(--matrix-surface) 0%, var(--matrix-bg) 100%);
+  box-shadow:
+    inset 2px 2px 0 color-mix(in srgb, var(--matrix-green) 6%, transparent),
+    inset -2px -2px 0 color-mix(in srgb, var(--matrix-bg) 80%, transparent);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    transform 0.1s ease;
+  image-rendering: pixelated;
+}
+
+.office-desk:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.office-desk:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--matrix-green) 45%, var(--matrix-border));
+  transform: translateY(-1px);
+}
+
+.office-desk-selected {
+  border-color: var(--matrix-green) !important;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--matrix-green) 30%, transparent),
+    0 0 12px color-mix(in srgb, var(--matrix-green) 15%, transparent);
+}
+
+.office-desk-top {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+
+.office-desk-label {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--matrix-green) 55%, var(--matrix-muted));
+}
+
+.office-desk-signal {
+  width: 6px;
+  height: 6px;
+  border-radius: 0;
+  background: var(--matrix-green);
+  box-shadow: 0 0 6px var(--matrix-green);
+}
+
+.office-desk-name {
+  margin-top: 0.35rem;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--matrix-text);
+}
+
+.office-desk-status {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  text-transform: uppercase;
+  color: var(--matrix-muted);
+}
+
+.office-desk-vacant {
+  margin-top: 0.35rem;
+  font-size: 0.65rem;
+  color: var(--matrix-muted);
+}
+
+.office-desk-zone-command {
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--matrix-green) 6%, var(--matrix-surface)) 0%,
+      var(--matrix-bg) 100%
+    );
+}
+
+.office-desk-idle {
+  box-shadow:
+    inset 2px 2px 0 color-mix(in srgb, var(--matrix-muted) 8%, transparent),
+    inset -2px -2px 0 color-mix(in srgb, var(--matrix-bg) 80%, transparent);
+}
+
+.office-desk-active {
+  box-shadow:
+    inset 0 0 14px color-mix(in srgb, var(--matrix-green-dim) 18%, transparent),
+    inset 2px 2px 0 color-mix(in srgb, var(--matrix-green-dim) 10%, transparent);
+}
+
+.office-desk-running {
+  border-color: color-mix(in srgb, var(--matrix-green) 35%, var(--matrix-border));
+  box-shadow:
+    inset 0 0 18px color-mix(in srgb, var(--matrix-green) 22%, transparent),
+    0 0 10px color-mix(in srgb, var(--matrix-green) 12%, transparent);
+  animation: office-pulse-running 2s ease-in-out infinite;
+}
+
+.office-desk-blocked {
+  border-color: color-mix(in srgb, var(--matrix-amber) 50%, var(--matrix-border)) !important;
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--matrix-amber) 22%, transparent);
+}
+
+.office-desk-failed {
+  border-color: color-mix(in srgb, var(--matrix-red) 50%, var(--matrix-border)) !important;
+  box-shadow: inset 0 0 14px color-mix(in srgb, var(--matrix-red) 22%, transparent);
+}
+
+@keyframes office-pulse-running {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 0 18px color-mix(in srgb, var(--matrix-green) 22%, transparent),
+      0 0 10px color-mix(in srgb, var(--matrix-green) 12%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 24px color-mix(in srgb, var(--matrix-green) 32%, transparent),
+      0 0 16px color-mix(in srgb, var(--matrix-green) 20%, transparent);
+  }
+}
+
+/* Status indicators */
+.office-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 0;
+}
+
+.office-status-idle {
+  background: var(--matrix-muted);
+  color: var(--matrix-muted);
+}
+
+.office-status-live {
+  background: var(--matrix-green-dim);
+  color: var(--matrix-green-dim);
+}
+
+.office-status-running {
+  background: var(--matrix-green);
+  color: var(--matrix-green);
+  box-shadow: 0 0 6px var(--matrix-green);
+  animation: pulse-green 2s ease-in-out infinite;
+}
+
+.office-status-blocked {
+  background: var(--matrix-amber);
+  color: var(--matrix-amber);
+}
+
+.office-status-failed {
+  background: var(--matrix-red);
+  color: var(--matrix-red);
+}
+
+/* Slide-over agent panel */
+.office-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  border: none;
+  background: color-mix(in srgb, var(--matrix-bg) 55%, transparent);
+  backdrop-filter: blur(2px);
+  cursor: pointer;
+  animation: office-fade-in 0.2s ease;
+}
+
+.office-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 20rem);
+  height: 100%;
+  border-radius: 0;
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
+  background: color-mix(in srgb, var(--matrix-panel) 96%, transparent);
+  animation: office-slide-in 0.22s ease-out;
+}
+
+@media (max-width: 640px) {
+  .office-panel {
+    top: auto;
+    bottom: 0;
+    width: 100%;
+    height: auto;
+    max-height: 75vh;
+    border-left: none;
+    animation: office-slide-up 0.22s ease-out;
+  }
+}
+
+.office-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--matrix-border);
+  background: color-mix(in srgb, var(--matrix-surface) 60%, transparent);
+}
+
+.office-panel-close {
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.office-panel-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem;
+}
+
+.office-panel-divider {
+  margin: 1rem 0;
+  height: 1px;
+  background: var(--matrix-border);
+}
+
+.office-panel-task {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--matrix-border);
+  background: color-mix(in srgb, var(--matrix-surface) 70%, transparent);
+}
+
+.office-panel-stat {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--matrix-border) 70%, transparent);
+  background: color-mix(in srgb, var(--matrix-surface) 50%, transparent);
+}
+
+.office-panel-stat dd {
+  margin-top: 0.15rem;
+  font-size: 0.85rem;
+}
+
+.office-panel-cta {
+  border-radius: 0;
+  text-decoration: none;
+}
+
+@keyframes office-slide-in {
+  from {
+    transform: translateX(100%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes office-slide-up {
+  from {
+    transform: translateY(100%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes office-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

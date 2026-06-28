@@ -1,0 +1,465 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum AgentRole {
+  ORCHESTRATOR
+  PM
+  ARCHITECT
+  TECH_LEAD
+  BACKEND
+  FRONTEND
+  FULLSTACK
+  QA
+  REVIEWER
+  RESEARCHER
+  DEVOPS
+  DOCS
+}
+
+enum AgentStatus {
+  IDLE
+  ASSIGNED
+  RUNNING
+  BLOCKED
+  REVIEWING
+  DONE
+  FAILED
+  PAUSED
+}
+
+enum TaskLifecycle {
+  DRAFT
+  DECOMPOSED
+  AWAITING_APPROVAL
+  APPROVED
+  QUEUED
+  ASSIGNED
+  IN_PROGRESS
+  BLOCKED
+  IN_REVIEW
+  REJECTED
+  DONE
+  FAILED
+  CANCELED
+}
+
+enum BoardColumnKey {
+  BACKLOG
+  READY
+  IN_PROGRESS
+  BLOCKED
+  REVIEW
+  DONE
+  FAILED
+}
+
+enum ExecutionMode {
+  SEQUENTIAL
+  PARALLEL
+  DAG
+  MIXED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum ReviewVerdict {
+  PASSED
+  REJECTED
+}
+
+enum ArtifactType {
+  PLAN
+  SPEC
+  ADR
+  CODE_PATCH
+  COMMIT_REF
+  PR_REF
+  TEST_REPORT
+  REVIEW_NOTE
+  LOG
+  SCREENSHOT
+}
+
+enum ProjectStatus {
+  DRAFT
+  PLANNING
+  AWAITING_APPROVAL
+  ACTIVE
+  PAUSED
+  COMPLETED
+  FAILED
+}
+
+enum AgentRunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELED
+}
+
+enum MemoryScope {
+  WORKSPACE
+  AGENT
+  RUN
+}
+
+// ─── Auth (single-user local) ────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  displayName  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// ─── Projects & Repos ────────────────────────────────────────────────────────
+
+model Project {
+  id          String        @id @default(cuid())
+  name        String
+  description String?
+  status      ProjectStatus @default(DRAFT)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  repos              Repo[]
+  epics              Epic[]
+  tasks              Task[]
+  agents             Agent[]
+  boards             Board[]
+  approvalRequests   ApprovalRequest[]
+  metricSnapshots    MetricSnapshot[]
+  workspaceMemories  MemoryEntry[]     @relation("WorkspaceMemory")
+}
+
+model Repo {
+  id        String   @id @default(cuid())
+  projectId String
+  name      String
+  url       String?
+  branch    String   @default("main")
+  localPath String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model Epic {
+  id          String   @id @default(cuid())
+  projectId   String
+  title       String
+  description String?
+  priority    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@index([projectId])
+}
+
+// ─── Tasks & Dependencies ────────────────────────────────────────────────────
+
+model Task {
+  id                 String        @id @default(cuid())
+  projectId          String
+  epicId             String?
+  parentTaskId       String?
+  ownerAgentId       String?
+  title              String
+  description        String?
+  acceptanceCriteria String?
+  lifecycle          TaskLifecycle @default(DRAFT)
+  priority           Int           @default(0)
+  estimate           String?
+  files              Json          @default("[]")
+  prLinks            Json          @default("[]")
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  epic         Epic?            @relation(fields: [epicId], references: [id], onDelete: SetNull)
+  parentTask   Task?            @relation("TaskHierarchy", fields: [parentTaskId], references: [id], onDelete: SetNull)
+  subtasks     Task[]           @relation("TaskHierarchy")
+  ownerAgent   Agent?           @relation("TaskOwner", fields: [ownerAgentId], references: [id], onDelete: SetNull)
+  dependencies TaskDependency[] @relation("DependentTask")
+  dependents   TaskDependency[] @relation("BlockingTask")
+  boardCards   BoardCard[]
+  artifacts    Artifact[]
+  agentRuns    AgentRun[]
+  reviews      Review[]
+
+  @@index([projectId])
+  @@index([epicId])
+  @@index([ownerAgentId])
+  @@index([lifecycle])
+}
+
+model TaskDependency {
+  id              String @id @default(cuid())
+  dependentTaskId String
+  blockingTaskId  String
+
+  dependentTask Task @relation("DependentTask", fields: [dependentTaskId], references: [id], onDelete: Cascade)
+  blockingTask  Task @relation("BlockingTask", fields: [blockingTaskId], references: [id], onDelete: Cascade)
+
+  @@unique([dependentTaskId, blockingTaskId])
+  @@index([blockingTaskId])
+}
+
+// ─── Agents ──────────────────────────────────────────────────────────────────
+
+model Agent {
+  id           String      @id @default(cuid())
+  projectId    String
+  role         AgentRole
+  displayName  String
+  status       AgentStatus @default(IDLE)
+  parentAgentId String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parentAgent   Agent?         @relation("AgentHierarchy", fields: [parentAgentId], references: [id], onDelete: SetNull)
+  subagents     Agent[]        @relation("AgentHierarchy")
+  ownedTasks    Task[]         @relation("TaskOwner")
+  runs          AgentRun[]
+  boards        Board[]
+  artifacts     Artifact[]
+  memories      MemoryEntry[]  @relation("AgentMemory")
+  subagentLinks SubagentLink[] @relation("ParentAgent")
+  childLinks    SubagentLink[] @relation("ChildAgent")
+
+  @@index([projectId])
+  @@index([role])
+}
+
+model AgentRun {
+  id             String         @id @default(cuid())
+  agentId        String
+  taskId         String?
+  status         AgentRunStatus @default(QUEUED)
+  executorSource String?        // cursor-sdk | simulated
+  startedAt      DateTime?
+  endedAt        DateTime?
+  log            String?
+  tokenCost      Int?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  agent         Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  task          Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  artifacts     Artifact[]
+  memories      MemoryEntry[]  @relation("RunMemory")
+  subagentLinks SubagentLink[]
+
+  @@index([agentId])
+  @@index([taskId])
+}
+
+model SubagentLink {
+  id            String @id @default(cuid())
+  parentAgentId String
+  childAgentId  String
+  runId         String?
+
+  parentAgent Agent     @relation("ParentAgent", fields: [parentAgentId], references: [id], onDelete: Cascade)
+  childAgent  Agent     @relation("ChildAgent", fields: [childAgentId], references: [id], onDelete: Cascade)
+  run         AgentRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@index([parentAgentId])
+  @@index([childAgentId])
+}
+
+// ─── Boards ──────────────────────────────────────────────────────────────────
+
+model Board {
+  id        String   @id @default(cuid())
+  projectId String
+  agentId   String?
+  name      String
+  isGlobal  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  agent   Agent?        @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  columns BoardColumn[]
+
+  @@index([projectId])
+  @@index([agentId])
+}
+
+model BoardColumn {
+  id       String         @id @default(cuid())
+  boardId  String
+  key      BoardColumnKey
+  label    String
+  position Int
+
+  board Board       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards BoardCard[]
+
+  @@unique([boardId, key])
+  @@index([boardId])
+}
+
+model BoardCard {
+  id       String @id @default(cuid())
+  columnId String
+  taskId   String
+  position Int    @default(0)
+
+  column BoardColumn @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  task   Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([columnId, taskId])
+  @@index([taskId])
+}
+
+// ─── Artifacts & Reviews ─────────────────────────────────────────────────────
+
+model Artifact {
+  id        String       @id @default(cuid())
+  projectId String?
+  taskId    String?
+  agentId   String?
+  runId     String?
+  type      ArtifactType
+  title     String
+  content   String?
+  uri       String?
+  version   Int          @default(1)
+  metadata  Json         @default("{}")
+  createdAt DateTime     @default(now())
+
+  task  Task?     @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  agent Agent?    @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  run   AgentRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@index([taskId])
+  @@index([agentId])
+  @@index([type])
+}
+
+model ApprovalRequest {
+  id          String         @id @default(cuid())
+  projectId   String
+  title       String
+  description String?
+  status      ApprovalStatus @default(PENDING)
+  payload     Json           @default("{}")
+  resolvedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([status])
+}
+
+model Review {
+  id        String        @id @default(cuid())
+  taskId    String
+  verdict   ReviewVerdict
+  notes     String?
+  createdAt DateTime      @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+// ─── Memory ──────────────────────────────────────────────────────────────────
+
+model MemoryEntry {
+  id        String      @id @default(cuid())
+  scope     MemoryScope
+  projectId String?
+  agentId   String?
+  runId     String?
+  key       String
+  content   String
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  project Project?  @relation("WorkspaceMemory", fields: [projectId], references: [id], onDelete: Cascade)
+  agent   Agent?    @relation("AgentMemory", fields: [agentId], references: [id], onDelete: Cascade)
+  run     AgentRun? @relation("RunMemory", fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([scope])
+  @@index([projectId])
+  @@index([agentId])
+}
+
+// ─── Event Store (append-only) ───────────────────────────────────────────────
+
+model Event {
+  id            String   @id @default(cuid())
+  aggregateType String
+  aggregateId   String
+  eventType     String
+  sequence      Int
+  payload       Json
+  causationId   String?
+  correlationId String?
+  createdAt     DateTime @default(now())
+
+  @@unique([aggregateType, aggregateId, sequence])
+  @@index([aggregateType, aggregateId])
+  @@index([eventType])
+  @@index([correlationId])
+  @@index([createdAt])
+}
+
+// ─── Metrics & Telegram ──────────────────────────────────────────────────────
+
+model MetricSnapshot {
+  id        String   @id @default(cuid())
+  projectId String?
+  agentId   String?
+  scope     String
+  metrics   Json
+  capturedAt DateTime @default(now())
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([scope])
+  @@index([capturedAt])
+}
+
+model TelegramInteraction {
+  id          String   @id @default(cuid())
+  direction   String
+  chatId      String
+  command     String?
+  payload     Json     @default("{}")
+  deepLink    String?
+  createdAt   DateTime @default(now())
+
+  @@index([chatId])
+  @@index([createdAt])
+}
