@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ApprovalActions } from "@/components/approvals/approval-actions";
+import { DiscoveryApprovalsPanel } from "@/components/discovery/discovery-approvals-panel";
 import { listApprovals } from "@/lib/approvals/service";
 import { ApprovalStatus } from "@/generated/prisma/client";
 
@@ -32,6 +33,8 @@ export default async function ApprovalsPage() {
           <code className="font-mono text-matrix">npm run setup</code>.
         </div>
       ) : null}
+
+      <DiscoveryApprovalsPanel />
 
       <div className="pixel-border rounded bg-panel/70 p-5">
         <h3 className="font-mono text-sm uppercase tracking-[0.15em] text-matrix">

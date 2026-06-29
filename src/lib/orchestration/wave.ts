@@ -14,8 +14,12 @@ export async function queueWave(
     executionMode?: ExecutionMode;
     correlationId?: string;
     causationId?: string;
+    source?: string;
   } = {},
 ) {
+  const { assertOrchestrationAllowed } = await import("@/lib/orchestration/halt");
+  await assertOrchestrationAllowed();
+
   const project = await prisma.project.findUniqueOrThrow({
     where: { id: projectId },
   });
@@ -31,7 +35,12 @@ export async function queueWave(
     aggregateType: "Project",
     aggregateId: projectId,
     eventType: "WaveQueued",
-    payload: { waveId, executionMode },
+    payload: {
+      projectId,
+      waveId,
+      executionMode,
+      ...(options.source ? { source: options.source } : {}),
+    },
     correlationId: options.correlationId ?? projectId,
     causationId: options.causationId,
   });
@@ -82,9 +91,9 @@ async function getRunnableTasks(
   );
 
   const runnable = tasks.filter((task) => {
-    if (task.lifecycle === TaskLifecycle.QUEUED) return false;
     return task.dependencies.every(
-      (dep) => dep.blockingTask.lifecycle === TaskLifecycle.DONE ||
+      (dep) =>
+        dep.blockingTask.lifecycle === TaskLifecycle.DONE ||
         doneIds.has(dep.blockingTaskId),
     );
   });

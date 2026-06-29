@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: postgresql://cvw:cvw_dev@localhost:55432/cursor_agent_control_plane?schema=public
+  REDIS_URL: redis://localhost:56379
+  AUTH_SECRET: ci-test-secret-change-me-in-production
+  ADMIN_EMAIL: admin@localhost
+  ADMIN_PASSWORD: changeme
+  NEXT_PUBLIC_APP_URL: http://localhost:3000
+  APP_NAME: Cognis Visual Cogitator
+  SOCKET_PORT: "3001"
+  NEXT_PUBLIC_SOCKET_URL: http://localhost:3001
+  SMOKE_BASE_URL: http://localhost:3000
+  SMOKE_TIMEOUT_MS: "180000"
+  SMOKE_PROJECT_NAME: Smoke 1782673075284
+  SMOKE_PROJECT_SLUG: smoke-1782673075284
+  TELEGRAM_POLLING: "false"
+  CURSOR_API_KEY: ""
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start Postgres and Redis
+        run: docker compose up -d postgres redis
+
+      - name: Wait for infrastructure
+        run: |
+          for i in $(seq 1 60); do
+            if docker compose exec -T postgres pg_isready -U cvw -d cursor_agent_control_plane >/dev/null 2>&1 \
+              && docker compose exec -T redis redis-cli ping | grep -q PONG; then
+              echo "Postgres and Redis are ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Infrastructure did not become ready in time"
+          docker compose logs
+          exit 1
+
+      - name: Apply database schema
+        run: |
+          npm run db:push
+          npm run db:generate
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Discovery smoke (disk + intent)
+        run: npm run smoke:discovery
+
+      - name: Start app and worker
+        run: |
+          npm run start > /tmp/cvw-web.log 2>&1 &
+          echo $! > /tmp/cvw-web.pid
+          npm run worker > /tmp/cvw-worker.log 2>&1 &
+          echo $! > /tmp/cvw-worker.pid
+
+      - name: Wait for health
+        run: node scripts/ci-wait-health.mjs
+
+      - name: Backend smoke
+        run: npm run smoke:backend
+
+      - name: Tier A smoke E2E
+        run: npm run smoke
+
+      - name: Discovery gate round-trip (DB + API)
+        run: npm run smoke:discovery -- --db --api
+
+      - name: Stop app and worker
+        if: always()
+        run: |
+          if [ -f /tmp/cvw-web.pid ]; then kill "$(cat /tmp/cvw-web.pid)" || true; fi
+          if [ -f /tmp/cvw-worker.pid ]; then kill "$(cat /tmp/cvw-worker.pid)" || true; fi
+          docker compose down -v || true
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-logs
+          path: |
+            /tmp/cvw-web.log
+            /tmp/cvw-worker.log

@@ -1,129 +1,5 @@
-import type { CSSProperties } from "react";
 import type { AgentRole, AgentStatus } from "@/generated/prisma/client";
-
-/** 8×8 pixel sprites — '#' on, '.' off */
-const ROLE_SPRITES: Record<AgentRole, string[]> = {
-  ORCHESTRATOR: [
-    "..####..",
-    ".######.",
-    "##.##.##",
-    "########",
-    "..####..",
-    ".##..##.",
-    ".##..##.",
-    "........",
-  ],
-  PM: [
-    "........",
-    ".######.",
-    "#.#..#.#",
-    "#.#..#.#",
-    "#.#..#.#",
-    ".######.",
-    "..####..",
-    "........",
-  ],
-  ARCHITECT: [
-    "........",
-    "...##...",
-    "..####..",
-    ".######.",
-    "########",
-    ".##..##.",
-    ".##..##.",
-    "........",
-  ],
-  TECH_LEAD: [
-    "........",
-    ".######.",
-    "#......#",
-    "#.####.#",
-    "#.####.#",
-    "#......#",
-    ".######.",
-    "........",
-  ],
-  BACKEND: [
-    "........",
-    ".##..##.",
-    ".##..##.",
-    ".######.",
-    ".##..##.",
-    ".##..##.",
-    ".######.",
-    "........",
-  ],
-  FRONTEND: [
-    "........",
-    ".######.",
-    "#......#",
-    "#.####.#",
-    "#.#..#.#",
-    "#.####.#",
-    "#......#",
-    ".######.",
-  ],
-  FULLSTACK: [
-    "........",
-    ".##..##.",
-    ".######.",
-    ".##..##.",
-    ".##..##.",
-    ".######.",
-    ".##..##.",
-    "........",
-  ],
-  QA: [
-    "........",
-    "..####..",
-    ".#....#.",
-    ".#..#.#.",
-    ".#.#..#.",
-    ".#....#.",
-    "..####..",
-    "........",
-  ],
-  REVIEWER: [
-    "........",
-    ".######.",
-    "#.#..#.#",
-    "#..##..#",
-    "#..##..#",
-    "#.#..#.#",
-    ".######.",
-    "........",
-  ],
-  RESEARCHER: [
-    "........",
-    "...##...",
-    "..#..#..",
-    ".#....#.",
-    "#......#",
-    ".#....#.",
-    "..#..#..",
-    "...##...",
-  ],
-  DEVOPS: [
-    "........",
-    ".######.",
-    "#..##..#",
-    "#.####.#",
-    "#.####.#",
-    "#..##..#",
-    ".######.",
-    "........",
-  ],
-  DOCS: [
-    "........",
-    ".######.",
-    "#......#",
-    "#......#",
-    "#......#",
-    "#......#",
-    ".######.",
-    "........",
-  ],
-};
+import { ServoSkull } from "@/components/layout/servo-skull";
 
 const STATUS_CLASS: Record<AgentStatus, string> = {
   IDLE: "office-avatar-idle",
@@ -141,25 +17,11 @@ interface OfficeAvatarProps {
   status: AgentStatus;
 }
 
-export function OfficeAvatar({ role, status }: OfficeAvatarProps) {
-  const sprite = ROLE_SPRITES[role];
-
+export function OfficeAvatar({ status }: OfficeAvatarProps) {
   return (
-    <div
-      className={`office-avatar ${STATUS_CLASS[status]}`}
-      aria-hidden
-    >
-      {sprite.map((row, y) =>
-        row.split("").map((cell, x) =>
-          cell === "#" ? (
-            <span
-              key={`${y}-${x}`}
-              className="office-avatar-pixel"
-              style={{ "--px": x, "--py": y } as CSSProperties}
-            />
-          ) : null,
-        ),
-      )}
-    </div>
+    <ServoSkull
+      size="sm"
+      className={`office-agent-skull ${STATUS_CLASS[status]}`}
+    />
   );
 }

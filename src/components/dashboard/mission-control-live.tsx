@@ -3,53 +3,23 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useRealtimeRefresh } from "@/hooks/use-realtime";
+import { fetchJson } from "@/lib/fetch-json";
+import type { MissionControlStats } from "@/lib/api/types";
 import { MetricSparkline } from "@/components/metrics/metric-sparkline";
-
-interface LiveStats {
-  queue: { orchestrationWait: number; orchestrationActive: number; healthy: boolean };
-  blockedTasks: number;
-  pendingApprovals: number;
-  runningAgents: number;
-  inProgressTasks: number;
-  parallelismHint: number;
-  approvalLatencyMs: number | null;
-  bottleneck: {
-    agentId: string;
-    count: number;
-    displayName: string;
-    role: string;
-    projectName: string;
-  } | null;
-  throughputTrend: number[];
-  executor?: {
-    configured: boolean;
-    mode: "cursor-sdk" | "simulated";
-    runtime: string;
-    model: string;
-    lastRun: {
-      source: "cursor-sdk" | "simulated";
-      agentName: string;
-      taskTitle: string | null;
-      endedAt: string;
-    } | null;
-  };
-}
 
 export function MissionControlLive() {
   const router = useRouter();
-  const [stats, setStats] = useState<LiveStats | null>(null);
+  const [stats, setStats] = useState<MissionControlStats | null>(null);
 
   useRealtimeRefresh(() => {
     router.refresh();
-    void fetch("/api/mission-control/stats")
-      .then((r) => r.json())
+    void fetchJson<MissionControlStats>("/api/mission-control/stats")
       .then(setStats)
       .catch(() => {});
   });
 
   useEffect(() => {
-    void fetch("/api/mission-control/stats")
-      .then((r) => r.json())
+    void fetchJson<MissionControlStats>("/api/mission-control/stats")
       .then(setStats)
       .catch(() => {});
   }, []);

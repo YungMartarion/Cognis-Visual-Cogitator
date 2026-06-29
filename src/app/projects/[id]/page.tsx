@@ -1,6 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DiscoveryPanel } from "@/components/discovery/discovery-panel";
+import { RealtimeRefresh } from "@/components/realtime/realtime-refresh";
+import { CreateTaskForm } from "@/components/projects/create-task-form";
+import { DeleteProjectButton } from "@/components/projects/delete-project-button";
 import { ProjectActions } from "@/components/projects/project-actions";
+import { ProjectBoardPanel } from "@/components/projects/project-board-panel";
+import { ProjectDocsIndex } from "@/components/projects/project-docs-index";
+import { ProjectObservabilitySection } from "@/components/projects/project-observability-section";
+import { ProjectRepoPanel } from "@/components/projects/project-repo-panel";
+import { ProjectSectionNav } from "@/components/projects/project-section-nav";
+import { getProjectGlobalBoard } from "@/lib/projects/board-queries";
+import { getProjectDiscoveryStatus } from "@/lib/projects/discovery";
 import { prisma } from "@/lib/prisma";
 
 type PageProps = { params: Promise<{ id: string }> };
@@ -39,6 +50,11 @@ export default async function ProjectDetailPage({ params }: PageProps) {
 
   if (!project) notFound();
 
+  const [discoveryStatus, boardColumns] = await Promise.all([
+    getProjectDiscoveryStatus(id),
+    getProjectGlobalBoard(id),
+  ]);
+
   const allTasks = project.epics.flatMap((e) => e.tasks);
   const edges = allTasks.flatMap((t) =>
     t.dependencies.map((d) => ({
@@ -57,6 +73,8 @@ export default async function ProjectDetailPage({ params }: PageProps) {
 
   return (
     <div className="space-y-6">
+      <RealtimeRefresh room={`project:${id}`} />
+
       <div className="flex items-start justify-between gap-4">
         <div>
           <Link
@@ -77,7 +95,13 @@ export default async function ProjectDetailPage({ params }: PageProps) {
             Status: {project.status}
           </p>
         </div>
+        <DeleteProjectButton
+          projectId={project.id}
+          projectName={project.name}
+        />
       </div>
+
+      <ProjectSectionNav projectId={project.id} />
 
       <ProjectActions
         projectId={project.id}
@@ -85,92 +109,48 @@ export default async function ProjectDetailPage({ params }: PageProps) {
         hasPendingApproval={project.approvalRequests.length > 0}
       />
 
-      {project.repos.length > 0 ? (
-        <div className="pixel-border rounded bg-panel/70 p-4">
-          <h3 className="font-mono text-sm uppercase tracking-[0.15em] text-matrix">
-            Repos
-          </h3>
-          <ul className="mt-2 space-y-1 text-sm">
-            {project.repos.map((repo) => (
-              <li key={repo.id} className="font-mono text-xs text-muted">
-                {repo.name}
-                {repo.url ? ` · ${repo.url}` : ""}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <section id="board" className="scroll-mt-16">
+        <ProjectBoardPanel
+          projectId={project.id}
+          projectStatus={project.status}
+          initialColumns={boardColumns}
+        />
+      </section>
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        <div className="pixel-border rounded bg-panel/70 p-4">
-          <h3 className="font-mono text-sm uppercase tracking-[0.15em] text-matrix">
-            Task Graph Summary
-          </h3>
-          {allTasks.length === 0 ? (
-            <p className="mt-3 text-sm text-muted">
-              No tasks yet. Run Plan Project to decompose.
-            </p>
-          ) : (
-            <>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {Object.entries(lifecycleCounts).map(([lifecycle, count]) => (
-                  <span
-                    key={lifecycle}
-                    className="rounded border border-border px-2 py-0.5 font-mono text-[10px] text-muted"
-                  >
-                    {lifecycle}: {count}
-                  </span>
-                ))}
-              </div>
-              {edges.length > 0 ? (
-                <ul className="mt-4 space-y-1 font-mono text-xs text-muted">
-                  {edges.map((edge, i) => (
-                    <li key={`${edge.from}-${edge.to}-${i}`}>
-                      <span className="text-matrix-dim">{edge.from}</span>
-                      {" → "}
-                      <span className="text-foreground">{edge.to}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </>
-          )}
-        </div>
+      <section id="discovery" className="scroll-mt-16">
+        <DiscoveryPanel projectId={project.id} initialStatus={discoveryStatus} />
+      </section>
 
-        <div className="pixel-border rounded bg-panel/70 p-4">
-          <h3 className="font-mono text-sm uppercase tracking-[0.15em] text-matrix">
-            Epics & Tasks
-          </h3>
-          {project.epics.length === 0 ? (
-            <p className="mt-3 text-sm text-muted">No epics planned.</p>
-          ) : (
-            <ul className="mt-3 space-y-4">
-              {project.epics.map((epic) => (
-                <li key={epic.id}>
-                  <p className="font-medium text-foreground">{epic.title}</p>
-                  <ul className="mt-2 space-y-2 border-l border-border pl-3">
-                    {epic.tasks.map((task) => (
-                      <li key={task.id} className="text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <span>{task.title}</span>
-                          <span className="font-mono text-[10px] uppercase text-muted">
-                            {task.lifecycle}
-                          </span>
-                        </div>
-                        {task.ownerAgent ? (
-                          <p className="text-xs text-muted">
-                            {task.ownerAgent.displayName}
-                          </p>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
+      <section id="docs" className="scroll-mt-16">
+        <ProjectDocsIndex projectId={project.id} projectName={project.name} />
+      </section>
+
+      <section id="repo" className="scroll-mt-16">
+        <ProjectRepoPanel projectId={project.id} repos={project.repos} />
+      </section>
+
+      <section id="tasks" className="scroll-mt-16">
+        <CreateTaskForm projectId={project.id} />
+      </section>
+
+      <section id="observability" className="scroll-mt-16">
+        <ProjectObservabilitySection
+          projectId={project.id}
+          projectStatus={project.status}
+          initialCounts={lifecycleCounts}
+          initialEdges={edges}
+          epics={project.epics.map((epic) => ({
+            id: epic.id,
+            title: epic.title,
+            tasks: epic.tasks.map((task) => ({
+              id: task.id,
+              title: task.title,
+              lifecycle: task.lifecycle,
+              ownerAgent: task.ownerAgent,
+            })),
+          }))}
+        />
+      </section>
     </div>
   );
 }

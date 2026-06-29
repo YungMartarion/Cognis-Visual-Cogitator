@@ -2,7 +2,16 @@ import { prisma } from "@/lib/prisma";
 import { approveRequest, rejectRequest } from "@/lib/approvals/service";
 import { listAgents } from "@/lib/agents/queries";
 import { queueWave } from "@/lib/orchestration/wave";
-import { ProjectStatus } from "@/generated/prisma/client";
+import { requestSystemHalt, resumeSystem, getSystemStatus } from "@/lib/orchestration/halt";
+import { AgentRole, ProjectStatus } from "@/generated/prisma/client";
+import { registerTelegramChatId, resolveTelegramChatId } from "@/lib/telegram/chat-id";
+import { handleTelegramOrchestratorChat } from "@/lib/telegram/orchestrator-chat";
+import { setTelegramActiveProject } from "@/lib/telegram/operator-session";
+import {
+  formatEventNotification,
+  shouldSkipTelegramNotify,
+} from "@/lib/telegram/notify-events";
+import { sendTelegramHtmlMessage } from "@/lib/telegram/send-message";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -29,32 +38,7 @@ async function logInteraction(input: {
 }
 
 async function sendTelegramMessage(chatId: string, text: string, link?: string) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return null;
-
-  const body = link
-    ? `${text}\n\n<a href="${link}">Open in Control Plane →</a>`
-    : text;
-
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      chat_id: chatId,
-      text: body,
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-    }),
-  });
-
-  await logInteraction({
-    direction: "outbound",
-    chatId,
-    payload: { text: body.slice(0, 500) },
-    deepLink: link,
-  });
-
-  return res.json();
+  return sendTelegramHtmlMessage(chatId, text, link);
 }
 
 export async function notifyTelegram(input: {
@@ -62,23 +46,44 @@ export async function notifyTelegram(input: {
   message: string;
   link?: string;
 }) {
-  const chatId = input.chatId ?? process.env.TELEGRAM_DEFAULT_CHAT_ID;
+  const chatId = input.chatId ?? (await resolveTelegramChatId());
   if (!chatId || !process.env.TELEGRAM_BOT_TOKEN) return;
   await sendTelegramMessage(chatId, input.message, input.link);
 }
 
+const processedUpdateIds = new Set<number>();
+const MAX_PROCESSED_UPDATES = 500;
+
+function markUpdateProcessed(updateId: number | undefined): boolean {
+  if (updateId === undefined) return true;
+  if (processedUpdateIds.has(updateId)) return false;
+  processedUpdateIds.add(updateId);
+  if (processedUpdateIds.size > MAX_PROCESSED_UPDATES) {
+    const oldest = processedUpdateIds.values().next().value;
+    if (oldest !== undefined) processedUpdateIds.delete(oldest);
+  }
+  return true;
+}
+
 export async function handleTelegramUpdate(update: {
+  update_id?: number;
   message?: {
     chat: { id: number };
     text?: string;
   };
 }) {
+  if (!markUpdateProcessed(update.update_id)) {
+    return { ok: true, duplicate: true };
+  }
+
   const msg = update.message;
   if (!msg?.text) return { ok: true };
 
   const chatId = String(msg.chat.id);
   const text = msg.text.trim();
   const [command, ...args] = text.split(/\s+/);
+
+  registerTelegramChatId(chatId);
 
   await logInteraction({
     direction: "inbound",
@@ -88,25 +93,50 @@ export async function handleTelegramUpdate(update: {
   });
 
   if (!command.startsWith("/")) {
-    await sendTelegramMessage(chatId, "Send /status for help.");
+    await handleTelegramOrchestratorChat(chatId, text);
     return { ok: true };
   }
 
   const cmd = command.toLowerCase();
 
   switch (cmd) {
-    case "/start":
+    case "/start": {
+      await sendTelegramMessage(
+        chatId,
+        `<b>Corvus · Cognis Visual Cogitator</b>\n\nЧат: <code>${chatId}</code>\n\n<b>1.</b> Создайте проект в UI: ${deepLink("/projects")}\n<b>2.</b> Привяжите чат: <code>/project &lt;id&gt;</code>\n<b>3.</b> Команды текстом — Root Orchestrator в контексте проекта (Plan → Approve → Wave).\n\nКоманды: /status /project /agents /approve /reject /run /pause /resume /halt /resume-all /blocked\nЯвный приказ: /chat &lt;текст&gt;`,
+        deepLink("/projects"),
+      );
+      break;
+    }
+
+    case "/chat": {
+      const chatMessage = args.join(" ").trim();
+      if (!chatMessage) {
+        await sendTelegramMessage(
+          chatId,
+          "Usage: /chat &lt;сообщение&gt; или просто текст без команды.",
+        );
+        break;
+      }
+      await handleTelegramOrchestratorChat(chatId, chatMessage);
+      break;
+    }
+
     case "/help":
     case "/status": {
-      const [projects, agents, pending, blocked] = await Promise.all([
+      const [projects, agents, pending, blocked, systemStatus] = await Promise.all([
         prisma.project.count(),
         prisma.agent.count(),
         prisma.approvalRequest.count({ where: { status: "PENDING" } }),
         prisma.task.count({ where: { lifecycle: "BLOCKED" } }),
+        getSystemStatus(),
       ]);
+      const haltLine = systemStatus.halted
+        ? `\n<b>⚠ System HALTED</b>${systemStatus.reason ? `\n${systemStatus.reason}` : ""}`
+        : "";
       await sendTelegramMessage(
         chatId,
-        `<b>Mission Control</b>\nProjects: ${projects}\nAgents: ${agents}\nPending approvals: ${pending}\nBlocked tasks: ${blocked}`,
+        `<b>Mission Control</b>\nProjects: ${projects}\nAgents: ${agents}\nPending approvals: ${pending}\nBlocked tasks: ${blocked}${haltLine}\n\nChat: <code>${chatId}</code>`,
         deepLink("/"),
       );
       break;
@@ -115,20 +145,33 @@ export async function handleTelegramUpdate(update: {
     case "/project": {
       const id = args[0];
       if (!id) {
-        await sendTelegramMessage(chatId, "Usage: /project <id>");
+        await sendTelegramMessage(
+          chatId,
+          `Usage: /project <id>\n\nСначала создайте проект в UI, затем скопируйте id со страницы проекта.`,
+          deepLink("/projects"),
+        );
         break;
       }
       const project = await prisma.project.findUnique({
         where: { id },
-        include: { _count: { select: { tasks: true, agents: true } } },
+        include: {
+          _count: { select: { tasks: true, agents: true } },
+          agents: {
+            where: { role: AgentRole.ORCHESTRATOR },
+            select: { displayName: true },
+            take: 1,
+          },
+        },
       });
       if (!project) {
-        await sendTelegramMessage(chatId, "Project not found.");
+        await sendTelegramMessage(chatId, "Project not found.", deepLink("/projects"));
         break;
       }
+      await setTelegramActiveProject(chatId, project.id);
+      const orchestratorName = project.agents[0]?.displayName ?? "Orchestrator";
       await sendTelegramMessage(
         chatId,
-        `<b>${project.name}</b>\nStatus: ${project.status}\nTasks: ${project._count.tasks}\nAgents: ${project._count.agents}`,
+        `<b>${project.name}</b> — активный проект для этого чата.\nStatus: ${project.status}\nTasks: ${project._count.tasks}\nAgents: ${project._count.agents}\nOrchestrator: ${orchestratorName}\n\nДальше: Plan в UI → approve G1/G2 → /run или рабочая команда.`,
         deepLink(`/projects/${project.id}`),
       );
       break;
@@ -248,6 +291,31 @@ export async function handleTelegramUpdate(update: {
       break;
     }
 
+    case "/halt": {
+      const reason = args.join(" ").trim() || "Halt via Telegram";
+      const result = await requestSystemHalt(reason);
+      await sendTelegramMessage(
+        chatId,
+        result.alreadyHalted
+          ? "System already halted."
+          : `<b>System halted</b>\nProjects paused: ${result.pausedProjects}\nRuns canceled: ${result.canceledRuns}\nQueue drained: ${result.drainedJobs}`,
+        deepLink("/"),
+      );
+      break;
+    }
+
+    case "/resume-all": {
+      const result = await resumeSystem();
+      await sendTelegramMessage(
+        chatId,
+        result.resumed
+          ? "System halt cleared — orchestration allowed. Resume individual projects with /resume <id>."
+          : "System was not halted.",
+        deepLink("/"),
+      );
+      break;
+    }
+
     case "/blocked": {
       const blocked = await prisma.task.findMany({
         where: { lifecycle: "BLOCKED" },
@@ -272,7 +340,7 @@ export async function handleTelegramUpdate(update: {
     default:
       await sendTelegramMessage(
         chatId,
-        "Commands: /status /project /agents /approve /reject /run /pause /resume /blocked",
+        "Неизвестная команда.\n\nУправление: /status /project /agents /approve /reject /run /pause /resume /halt /resume-all /blocked\n\nИли просто текст — команда Root Orchestrator к делу (история сохраняется).",
       );
   }
 
@@ -280,33 +348,17 @@ export async function handleTelegramUpdate(update: {
 }
 
 export async function notifyFromEvent(eventType: string, payload: Record<string, unknown>) {
-  const chatId = process.env.TELEGRAM_DEFAULT_CHAT_ID;
+  const chatId = await resolveTelegramChatId();
   if (!chatId || !process.env.TELEGRAM_BOT_TOKEN) return;
 
-  switch (eventType) {
-    case "ApprovalRequested": {
-      await notifyTelegram({
-        chatId,
-        message: `<b>Approval requested</b>\n${payload.title ?? "Plan ready for review"}`,
-        link: deepLink("/approvals"),
-      });
-      break;
-    }
-    case "TaskCompleted": {
-      await notifyTelegram({
-        chatId,
-        message: `<b>Task completed</b>\nTask ${(payload.taskId as string)?.slice(0, 8)}…`,
-        link: deepLink(`/projects/${payload.projectId ?? ""}`),
-      });
-      break;
-    }
-    case "TaskFailed": {
-      await notifyTelegram({
-        chatId,
-        message: `<b>Task failed</b>\nTask ${(payload.taskId as string)?.slice(0, 8)}…`,
-        link: deepLink("/events"),
-      });
-      break;
-    }
-  }
+  if (shouldSkipTelegramNotify(eventType, payload)) return;
+
+  const formatted = formatEventNotification(eventType, payload);
+  if (!formatted) return;
+
+  await notifyTelegram({
+    chatId,
+    message: formatted.text,
+    link: formatted.link,
+  });
 }

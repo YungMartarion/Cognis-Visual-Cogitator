@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { deleteProject } from "@/lib/projects/service";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -65,4 +66,26 @@ export async function GET(_request: Request, context: RouteContext) {
       lifecycleCounts,
     },
   });
+}
+
+export async function DELETE(request: Request, context: RouteContext) {
+  const { id } = await context.params;
+  const removeDocs =
+    new URL(request.url).searchParams.get("removeDocs") === "true";
+
+  const existing = await prisma.project.findUnique({
+    where: { id },
+    select: { id: true },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: "Project not found" }, { status: 404 });
+  }
+
+  try {
+    const result = await deleteProject(id, { removeDocs });
+    return NextResponse.json({ ok: true, ...result });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Delete failed";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }

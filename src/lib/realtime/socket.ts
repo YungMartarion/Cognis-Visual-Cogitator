@@ -8,9 +8,27 @@ let io: SocketIOServer | null = null;
 let httpServer: ReturnType<typeof createServer> | null = null;
 
 export type RealtimeEvent =
-  | { type: "event"; payload: { eventType: string; aggregateType: string; aggregateId: string } }
+  | {
+      type: "event";
+      payload: {
+        eventType: string;
+        aggregateType: string;
+        aggregateId: string;
+        projectId?: string;
+      };
+    }
   | { type: "board"; payload: { projectId: string; taskId?: string } }
   | { type: "metrics"; payload: { scope: string; id: string } }
+  | {
+      type: "achievement";
+      payload: {
+        agentId: string;
+        achievementId: string;
+        title: string;
+        icon: string;
+        tier: string;
+      };
+    }
   | { type: "refresh"; payload: { target: string } };
 
 export function startSocketServer(port = Number(process.env.SOCKET_PORT ?? 3001)) {
@@ -43,6 +61,7 @@ export function startSocketServer(port = Number(process.env.SOCKET_PORT ?? 3001)
         const p = event.payload as Record<string, unknown>;
         if (p.projectId) io?.to(`project:${p.projectId}`).emit("update", event);
         if (p.aggregateId) io?.to(`aggregate:${p.aggregateId}`).emit("update", event);
+        if (p.agentId) io?.to(`aggregate:${p.agentId}`).emit("update", event);
       }
     } catch {
       // ignore malformed messages

@@ -10,6 +10,7 @@ import {
 import { getExecutorStatusSummary } from "@/lib/orchestration/executor-status";
 
 export async function GET() {
+  try {
   const [
     blockedTasks,
     pendingApprovals,
@@ -84,4 +85,7 @@ export async function GET() {
     activeProjects,
     executor,
   });
+  } catch {
+    return NextResponse.json({ error: "Failed to load mission control stats" }, { status: 500 });
+  }
 }

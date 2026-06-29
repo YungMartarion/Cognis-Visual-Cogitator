@@ -4,7 +4,7 @@ import {
   persistExecutionResult,
 } from "@/lib/orchestration/agent-executor";
 import { getActiveExecutorMode } from "@/lib/orchestration/cursor-config";
-import { getAgentByRole } from "@/lib/orchestration/agents";
+import { getAgentByRole, resolveAgentForTask } from "@/lib/orchestration/agents";
 import { syncTaskBoardCard } from "@/lib/orchestration/board-sync";
 import { enqueueOrchestration } from "@/lib/orchestration/queue";
 import { spawnSubagent } from "@/lib/orchestration/subagent";
@@ -43,11 +43,35 @@ function buildDefaultPlan(projectName: string): PlanEpicDef[] {
       priority: 2,
       tasks: [
         {
+          title: "Requirements intake",
+          description: "Capture user stories, constraints, and success metrics",
+          acceptanceCriteria: "Requirements brief approved by operator",
+          role: AgentRole.PM,
+          priority: 3,
+        },
+        {
+          title: "Orchestration & wave plan",
+          description: "Break scope into waves, dependencies, and agent routing",
+          acceptanceCriteria: "Wave plan with role assignments documented",
+          role: AgentRole.ORCHESTRATOR,
+          priority: 2,
+          dependsOnTitles: ["Requirements intake"],
+        },
+        {
           title: "Requirements & architecture",
           description: "Define scope, ADRs, and system boundaries",
           acceptanceCriteria: "Architecture doc and task breakdown approved",
           role: AgentRole.ARCHITECT,
           priority: 2,
+          dependsOnTitles: ["Requirements intake"],
+        },
+        {
+          title: "Options research",
+          description: "Investigate libraries, patterns, and integration options",
+          acceptanceCriteria: "Research memo with recommended approach",
+          role: AgentRole.RESEARCHER,
+          priority: 1,
+          dependsOnTitles: ["Requirements & architecture"],
         },
         {
           title: "Technical spike",
@@ -55,7 +79,7 @@ function buildDefaultPlan(projectName: string): PlanEpicDef[] {
           acceptanceCriteria: "Spike report with go/no-go recommendation",
           role: AgentRole.TECH_LEAD,
           priority: 1,
-          dependsOnTitles: ["Requirements & architecture"],
+          dependsOnTitles: ["Requirements & architecture", "Options research"],
         },
       ],
     },
@@ -81,6 +105,14 @@ function buildDefaultPlan(projectName: string): PlanEpicDef[] {
           dependsOnTitles: ["Requirements & architecture"],
         },
         {
+          title: "Fullstack integration",
+          description: "Wire frontend to backend, shared types, and E2E paths",
+          acceptanceCriteria: "Critical user flows work end-to-end",
+          role: AgentRole.FULLSTACK,
+          priority: 1,
+          dependsOnTitles: ["Backend implementation", "Frontend implementation"],
+        },
+        {
           title: "DevOps setup",
           description: "CI, containers, and deployment config",
           acceptanceCriteria: "Pipeline runs green on main",
@@ -101,7 +133,11 @@ function buildDefaultPlan(projectName: string): PlanEpicDef[] {
           acceptanceCriteria: "Test report with pass verdict",
           role: AgentRole.QA,
           priority: 1,
-          dependsOnTitles: ["Backend implementation", "Frontend implementation"],
+          dependsOnTitles: [
+            "Backend implementation",
+            "Frontend implementation",
+            "Fullstack integration",
+          ],
         },
         {
           title: "Code review",
@@ -163,6 +199,9 @@ export async function planProject(projectId: string) {
 
     for (const taskDef of epicDef.tasks) {
       const agent = await getAgentByRole(projectId, taskDef.role);
+      if (!agent) {
+        throw new Error(`No agent for role ${taskDef.role} in project ${projectId}`);
+      }
 
       const task = await prisma.task.create({
         data: {
@@ -171,7 +210,7 @@ export async function planProject(projectId: string) {
           title: taskDef.title,
           description: taskDef.description,
           acceptanceCriteria: taskDef.acceptanceCriteria,
-          ownerAgentId: agent?.id,
+          ownerAgentId: agent.id,
           lifecycle: TaskLifecycle.DECOMPOSED,
           priority: taskDef.priority,
         },
@@ -258,14 +297,11 @@ export async function assignAgent(input: {
     throw new Error("Task does not belong to project");
   }
 
-  const agentId =
-    input.agentId ??
-    task.ownerAgentId ??
-    (await getAgentByRole(input.projectId, AgentRole.FULLSTACK))?.id;
-
-  if (!agentId) {
-    throw new Error("No agent available for task assignment");
-  }
+  const agentId = await resolveAgentForTask(
+    input.projectId,
+    { id: task.id, ownerAgentId: task.ownerAgentId },
+    input.agentId,
+  );
 
   await prisma.task.update({
     where: { id: task.id },
@@ -309,6 +345,12 @@ export async function runAgent(input: {
   correlationId?: string;
   spawnSubagent?: boolean;
 }) {
+  const { isSystemHalted } = await import("@/lib/orchestration/halt");
+  if (await isSystemHalted()) {
+    console.log("[orchestration] run-agent skipped — system halted");
+    return;
+  }
+
   const [task, agent] = await Promise.all([
     prisma.task.findUniqueOrThrow({ where: { id: input.taskId } }),
     prisma.agent.findUniqueOrThrow({ where: { id: input.agentId } }),
@@ -483,7 +525,7 @@ export async function requestReview(input: {
 
   await prisma.agent.update({
     where: { id: input.agentId },
-    data: { status: AgentStatus.DONE },
+    data: { status: AgentStatus.IDLE },
   });
 
   const doneTask = await prisma.task.findUniqueOrThrow({

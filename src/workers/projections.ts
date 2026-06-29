@@ -4,6 +4,11 @@ import { createProjectionWorker } from "@/lib/orchestration/queue";
 import { persistMetricSnapshot } from "@/lib/metrics/compute";
 import { publishRealtime } from "@/lib/realtime/socket";
 import { notifyFromEvent } from "@/lib/telegram/bot";
+import { TELEGRAM_NOTIFY_EVENT_TYPES } from "@/lib/telegram/notify-events";
+import {
+  evaluateAndUnlockAchievements,
+  resolveAgentIdFromEvent,
+} from "@/lib/achievements/service";
 
 const BOARD_SYNC_EVENTS = new Set([
   "ProjectPlanned",
@@ -26,17 +31,22 @@ const METRICS_EVENTS = new Set([
   "ApprovalGranted",
 ]);
 
-const NOTIFY_EVENTS = new Set([
-  "ApprovalRequested",
+const ACHIEVEMENT_EVENTS = new Set([
   "TaskCompleted",
   "TaskFailed",
+  "ReviewPassed",
+  "ReviewRejected",
+  "AgentStarted",
 ]);
+
+const NOTIFY_EVENTS = TELEGRAM_NOTIFY_EVENT_TYPES;
 
 async function handleProjection(
   eventType: string,
   aggregateType: string,
   aggregateId: string,
   payload: Record<string, unknown> = {},
+  eventId?: string,
 ) {
   console.log(
     `[projection] ${eventType} on ${aggregateType}:${aggregateId}`,
@@ -123,6 +133,19 @@ async function handleProjection(
       console.warn("[projection] telegram notify failed:", err);
     });
   }
+
+  if (ACHIEVEMENT_EVENTS.has(eventType)) {
+    const agentId = await resolveAgentIdFromEvent(
+      aggregateType,
+      aggregateId,
+      payload,
+    );
+    if (agentId) {
+      await evaluateAndUnlockAchievements(agentId, eventId).catch((err) => {
+        console.warn("[projection] achievement evaluation failed:", err);
+      });
+    }
+  }
 }
 
 export function startProjectionWorker() {
@@ -133,7 +156,7 @@ export function startProjectionWorker() {
       select: { payload: true },
     });
     const payload = (event?.payload ?? {}) as Record<string, unknown>;
-    await handleProjection(eventType, aggregateType, aggregateId, payload);
+    await handleProjection(eventType, aggregateType, aggregateId, payload, job.data.eventId);
   });
 
   worker.on("failed", (job, err) => {

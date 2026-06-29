@@ -4,6 +4,19 @@ import Link from "next/link";
 import { AGENT_ROLE_LABELS } from "@/lib/agent-labels";
 import type { AgentRole, AgentStatus } from "@/generated/prisma/client";
 import { OfficeAvatar } from "@/components/office/office-avatar";
+import { AgentChatPanel } from "@/components/agents/agent-chat-panel";
+import { OfficeAchievementsStrip } from "@/components/agents/office-achievements-strip";
+import { KanbanBoard } from "@/components/boards/kanban-board";
+
+interface BoardColumn {
+  key: string;
+  label: string;
+  tasks: {
+    id: string;
+    title: string;
+    lifecycle?: string;
+  }[];
+}
 
 interface OfficeAgentPanelProps {
   agent: {
@@ -11,10 +24,11 @@ interface OfficeAgentPanelProps {
     role: AgentRole;
     displayName: string;
     status: AgentStatus;
-    project: { name: string };
+    project: { id: string; name: string };
     _count: { ownedTasks: number; runs: number };
   };
   currentTask: { id: string; title: string; lifecycle: string } | null;
+  boardColumns?: BoardColumn[] | null;
   onClose: () => void;
 }
 
@@ -35,6 +49,7 @@ const STATUS_TONE: Record<
 export function OfficeAgentPanel({
   agent,
   currentTask,
+  boardColumns,
   onClose,
 }: OfficeAgentPanelProps) {
   const tone = STATUS_TONE[agent.status];
@@ -112,12 +127,43 @@ export function OfficeAgentPanel({
             </div>
           </dl>
 
+          <OfficeAchievementsStrip agentId={agent.id} />
+
+          {boardColumns && boardColumns.some((c) => c.tasks.length > 0) ? (
+            <div className="mt-5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                  Agent board
+                </p>
+                <Link
+                  href={`/projects/${agent.project.id}#board`}
+                  className="font-mono text-[9px] uppercase text-matrix-dim hover:text-matrix"
+                >
+                  Project board →
+                </Link>
+              </div>
+              <div className="mt-2">
+                <KanbanBoard columns={boardColumns} compact />
+              </div>
+            </div>
+          ) : null}
+
           <Link
             href={`/agents/${agent.id}`}
             className="office-panel-cta mt-5 inline-flex w-full items-center justify-center border border-matrix/40 px-3 py-2 font-mono text-xs text-matrix transition hover:border-matrix hover:bg-surface"
           >
             Open agent detail →
           </Link>
+
+          <div className="office-panel-divider mt-5" />
+
+          <AgentChatPanel
+            agentId={agent.id}
+            agentName={agent.displayName}
+            agentRole={agent.role}
+            projectId={agent.project.id}
+            compact
+          />
         </div>
       </aside>
     </>

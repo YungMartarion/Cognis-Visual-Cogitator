@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { NAV_ITEMS } from "@/lib/constants";
+import { AchievementToastHost } from "@/components/agents/achievement-toast";
+import { ServoSkull } from "@/components/layout/servo-skull";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -10,12 +12,17 @@ export function AppShell({ children }: AppShellProps) {
     <div className="scanlines flex min-h-screen">
       <aside className="pixel-border flex w-64 shrink-0 flex-col border-r border-border bg-surface/90 backdrop-blur-sm">
         <div className="border-b border-border px-5 py-4">
-          <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-muted">
-            Agent control plane
-          </p>
-          <h1 className="mt-1 text-lg font-semibold text-matrix">
-            Cognis Visual Cogitator
-          </h1>
+          <div className="flex items-start gap-3">
+            <ServoSkull size="sm" className="mt-0.5" />
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-muted">
+                Agent control plane
+              </p>
+              <h1 className="mt-1 text-lg font-semibold text-matrix">
+                Cognis Visual Cogitator
+              </h1>
+            </div>
+          </div>
         </div>
 
         <nav className="flex flex-1 flex-col gap-1 p-3">
@@ -42,13 +49,16 @@ export function AppShell({ children }: AppShellProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="border-b border-border bg-surface/70 px-6 py-4 backdrop-blur-sm">
           <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted">
-                Operator Console
-              </p>
-              <p className="text-sm text-foreground/80">
-                Orchestrate fixed-role agents with approval gates
-              </p>
+            <div className="flex items-center gap-4">
+              <ServoSkull size="md" />
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted">
+                  Operator Console
+                </p>
+                <p className="text-sm text-foreground/80">
+                  Orchestrate fixed-role agents with approval gates
+                </p>
+              </div>
             </div>
             <Link
               href="/login"
@@ -59,6 +69,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </header>
         <main className="flex-1 overflow-auto p-6">{children}</main>
+        <AchievementToastHost />
       </div>
     </div>
   );

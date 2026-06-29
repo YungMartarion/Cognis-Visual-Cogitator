@@ -7,9 +7,12 @@ import {
   getBottleneckHint,
 } from "@/lib/metrics/compute";
 import { getExecutorStatusSummary } from "@/lib/orchestration/executor-status";
+import { getAgentsWithRecentChat } from "@/lib/agents/chat-queries";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { RealtimeRefresh } from "@/components/realtime/realtime-refresh";
 import { MissionControlLive } from "@/components/dashboard/mission-control-live";
+import { DiscoveryStrip } from "@/components/discovery/discovery-strip";
+import { SystemHaltControls } from "@/components/system/system-halt-controls";
 
 async function getDashboardData() {
   const [
@@ -62,10 +65,11 @@ async function getDashboardData() {
         parallelismData.length
       : 0;
 
-  const [approvalLatencyMs, bottleneck, executor] = await Promise.all([
+  const [approvalLatencyMs, bottleneck, executor, recentChats] = await Promise.all([
     getGlobalApprovalLatencyMs(),
     getBottleneckHint(),
     getExecutorStatusSummary(),
+    getAgentsWithRecentChat(undefined, 5),
   ]);
 
   return {
@@ -82,6 +86,7 @@ async function getDashboardData() {
     approvalLatencyMs,
     bottleneck,
     executor,
+    recentChats,
   };
 }
 
@@ -107,6 +112,7 @@ export async function MissionControlDashboard() {
       approvalLatencyMs: null,
       bottleneck: null,
       executor: null,
+      recentChats: [],
     };
   }
 
@@ -114,6 +120,8 @@ export async function MissionControlDashboard() {
     <div className="space-y-6">
       <RealtimeRefresh />
       <MissionControlLive />
+      <SystemHaltControls />
+      <DiscoveryStrip />
 
       <section>
         <h2 className="text-2xl font-semibold text-matrix">Mission Control</h2>
@@ -216,6 +224,43 @@ export async function MissionControlDashboard() {
         </section>
       ) : null}
 
+      {data.recentChats.length > 0 ? (
+        <section className="pixel-border rounded bg-panel/70 p-4">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="font-mono text-sm uppercase tracking-[0.15em] text-matrix">
+              Agent Chats · Чаты
+            </h3>
+            <Link href="/agents" className="text-xs text-matrix-dim hover:text-matrix">
+              Agents →
+            </Link>
+          </div>
+          <ul className="space-y-2">
+            {data.recentChats.map((a) => (
+              <li key={a.id}>
+                <Link
+                  href={
+                    a.role === "ORCHESTRATOR"
+                      ? `/projects/${a.project.id}/chat`
+                      : `/agents/${a.id}`
+                  }
+                  className="flex items-center justify-between rounded border border-border px-3 py-2 text-sm hover:border-matrix/40"
+                >
+                  <span>
+                    <span className="text-matrix">{a.displayName}</span>
+                    <span className="ml-2 font-mono text-[10px] uppercase text-muted">
+                      {a.role === "ORCHESTRATOR" ? "orchestrator" : a.status}
+                    </span>
+                  </span>
+                  <span className="max-w-[40%] truncate font-mono text-[10px] text-muted">
+                    {a.lastMessage.content.slice(0, 60)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section className="grid gap-6 xl:grid-cols-2">
         <div className="pixel-border rounded bg-panel/70 p-4">
           <div className="mb-4 flex items-center justify-between">
@@ -242,14 +287,28 @@ export async function MissionControlDashboard() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <Link
-                      href={`/projects/${project.id}`}
+                      href={`/projects/${project.id}#board`}
                       className="font-medium hover:text-matrix"
                     >
                       {project.name}
                     </Link>
-                    <span className="font-mono text-[10px] uppercase text-muted">
-                      {project.status}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/projects/${project.id}/chat`}
+                        className="font-mono text-[9px] uppercase text-matrix-dim hover:text-matrix"
+                      >
+                        Chat
+                      </Link>
+                      <Link
+                        href={`/projects/${project.id}#board`}
+                        className="font-mono text-[9px] uppercase text-matrix-dim hover:text-matrix"
+                      >
+                        Board
+                      </Link>
+                      <span className="font-mono text-[10px] uppercase text-muted">
+                        {project.status}
+                      </span>
+                    </div>
                   </div>
                   <p className="mt-1 text-xs text-muted">
                     {project._count.agents} agents · {project._count.tasks}{" "}

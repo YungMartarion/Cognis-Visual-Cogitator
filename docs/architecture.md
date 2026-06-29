@@ -145,6 +145,9 @@ Creating a project seeds all fixed-role agents and a global board with standard 
 | `/api/projects/[id]/canvas` | GET, POST | Graph data + whiteboard notes |
 | `/api/projects/[id]/pause` | POST | Pause project |
 | `/api/projects/[id]/resume` | POST | Resume + queue wave |
+| `/api/system/halt` | POST | Global halt — pause all active projects, cancel runs, drain queue |
+| `/api/system/resume` | POST | Clear global halt (projects stay paused until individual resume) |
+| `/api/system/status` | GET | Halt flag + queue/run stats |
 | `/api/telegram/webhook` | POST | Telegram update handler |
 
 ## Realtime Architecture
@@ -153,6 +156,21 @@ Creating a project seeds all fixed-role agents and a global board with standard 
 2. Worker calls `publishRealtime()` → Redis channel `cvw:realtime`
 3. Socket.IO server (started with `npm run worker`) subscribes and broadcasts `update` events
 4. Client `useRealtimeRefresh` hook triggers `router.refresh()` on updates
+
+## System Halt (global stop)
+
+Operator can halt all agent work from Mission Control, Settings, API, or Telegram (`/halt`, `/resume-all`).
+
+| Module | Path | Responsibility |
+|--------|------|----------------|
+| Halt service | `src/lib/orchestration/halt.ts` | Redis flag `cvw:system:halted`, cancel runs, pause projects, drain BullMQ |
+| API | `/api/system/halt`, `/resume`, `/status` | HTTP control plane |
+| Worker guard | `src/workers/orchestration.ts` | Skips jobs when halted |
+| Enqueue guard | `enqueueOrchestration`, `queueWave` | Rejects new orchestration while halted |
+
+Events: `SystemHaltRequested` → `ProjectPaused` (per project) + `AgentRunCanceled` (per run) → `SystemHalted`. Resume emits `SystemResumed`. Per-project `/api/projects/[id]/pause` remains; global halt is a superset.
+
+Resume clears the halt flag only — paused projects and canceled tasks are not auto-restarted.
 
 ## Known Limitations (post-MVP)
 

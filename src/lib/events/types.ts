@@ -15,6 +15,12 @@ export const SYSTEM_EVENT_TYPES = [
   "TaskCompleted",
   "TaskFailed",
   "ProjectCompleted",
+  "ProjectDeleted",
+  "AgentMessageSent",
+  "AgentMessageReceived",
+  "AchievementUnlocked",
+  "TaskCreated",
+  "OperatorCommandReceived",
 ] as const;
 
 export type SystemEventType = (typeof SYSTEM_EVENT_TYPES)[number];

@@ -1,19 +1,19 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { emitSystemEvent } from "@/lib/events/emitter";
+import { createProject, LocalPathError } from "@/lib/projects/service";
 import { prisma } from "@/lib/prisma";
-import {
-  seedGlobalBoard,
-  seedProjectAgentBoards,
-  seedProjectAgents,
-} from "@/lib/constants";
-import { ProjectStatus } from "@/generated/prisma/client";
 
-const createProjectSchema = z.object({
-  name: z.string().min(1).max(120),
-  description: z.string().max(2000).optional(),
-  repoUrl: z.string().url().optional(),
-});
+const createProjectSchema = z
+  .object({
+    name: z.string().min(1).max(120),
+    description: z.string().max(2000).optional(),
+    repoUrl: z.string().url().optional(),
+    localPath: z.string().min(1).max(512).optional(),
+  })
+  .refine((data) => !(data.repoUrl && data.localPath), {
+    message: "Provide either repoUrl or localPath, not both",
+    path: ["localPath"],
+  });
 
 export async function GET() {
   const projects = await prisma.project.findMany({
@@ -38,42 +38,13 @@ export async function POST(request: Request) {
     );
   }
 
-  const project = await prisma.$transaction(async (tx) => {
-    const created = await tx.project.create({
-      data: {
-        name: parsed.data.name,
-        description: parsed.data.description,
-        status: ProjectStatus.DRAFT,
-      },
-    });
-
-    if (parsed.data.repoUrl) {
-      await tx.repo.create({
-        data: {
-          projectId: created.id,
-          name: new URL(parsed.data.repoUrl).pathname.split("/").pop() ?? "repo",
-          url: parsed.data.repoUrl,
-        },
-      });
+  try {
+    const project = await createProject(parsed.data);
+    return NextResponse.json({ project }, { status: 201 });
+  } catch (err) {
+    if (err instanceof LocalPathError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
     }
-
-    await seedProjectAgents(tx, created.id);
-    await seedGlobalBoard(tx, created.id);
-    await seedProjectAgentBoards(tx, created.id);
-
-    return created;
-  });
-
-  await emitSystemEvent({
-    aggregateType: "Project",
-    aggregateId: project.id,
-    eventType: "ProjectCreated",
-    payload: {
-      name: project.name,
-      description: project.description,
-    },
-    correlationId: project.id,
-  });
-
-  return NextResponse.json({ project }, { status: 201 });
+    throw err;
+  }
 }

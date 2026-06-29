@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { CreateProjectForm } from "@/components/projects/create-project-form";
+import { ProjectListItem } from "@/components/projects/project-list-item";
 import { prisma } from "@/lib/prisma";
 import { getCursorIntegrationStatus } from "@/lib/orchestration/cursor-config";
 
@@ -48,30 +48,11 @@ export default async function ProjectsPage() {
           ) : (
             <ul className="mt-4 space-y-3">
               {projects.map((project) => (
-                <li key={project.id}>
-                  <Link
-                    href={`/projects/${project.id}`}
-                    className="block rounded border border-border bg-surface/60 px-3 py-3 transition hover:border-matrix"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium">{project.name}</span>
-                      <div className="flex items-center gap-2">
-                        {cursor.configured ? (
-                          <span className="rounded border border-matrix/30 px-1.5 py-0.5 font-mono text-[9px] uppercase text-matrix">
-                            Cursor
-                          </span>
-                        ) : null}
-                        <span className="font-mono text-[10px] uppercase text-muted">
-                          {project.status}
-                        </span>
-                      </div>
-                    </div>
-                    <p className="mt-1 text-xs text-muted">
-                      {project._count.epics} epics · {project._count.tasks} tasks
-                      · {project._count.agents} agents
-                    </p>
-                  </Link>
-                </li>
+                <ProjectListItem
+                  key={project.id}
+                  project={project}
+                  cursorConfigured={cursor.configured}
+                />
               ))}
             </ul>
           )}

@@ -8,8 +8,8 @@ export async function listAgents(filters?: {
 }) {
   return prisma.agent.findMany({
     where: {
-      projectId: filters?.projectId,
-      status: filters?.status,
+      ...(filters?.projectId ? { projectId: filters.projectId } : {}),
+      ...(filters?.status ? { status: filters.status } : {}),
     },
     orderBy: [{ projectId: "asc" }, { role: "asc" }],
     include: {

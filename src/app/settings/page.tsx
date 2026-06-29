@@ -1,13 +1,19 @@
 import { getCursorIntegrationStatus } from "@/lib/orchestration/cursor-config";
+import { getTelegramChatIdStatus } from "@/lib/telegram/chat-id";
+import { SystemHaltControls } from "@/components/system/system-halt-controls";
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const telegramConfigured = Boolean(process.env.TELEGRAM_BOT_TOKEN);
+  const telegramPolling = process.env.TELEGRAM_POLLING === "true";
   const telegramToken = process.env.TELEGRAM_BOT_TOKEN
     ? `${process.env.TELEGRAM_BOT_TOKEN.slice(0, 8)}…${process.env.TELEGRAM_BOT_TOKEN.slice(-4)}`
     : "Not configured";
   const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL ?? "http://localhost:3001";
-  const defaultChatId = process.env.TELEGRAM_DEFAULT_CHAT_ID ?? "Not set";
+  const telegramChat = await getTelegramChatIdStatus();
+  const defaultChatId =
+    telegramChat.resolvedChatId ??
+    (telegramChat.envChatId || "Not set — send /start to @cornus_coginator_bot");
   const cursor = getCursorIntegrationStatus();
 
   return (
@@ -18,6 +24,8 @@ export default function SettingsPage() {
           Integrations, Telegram bot, orchestration defaults, and environment config.
         </p>
       </section>
+
+      <SystemHaltControls variant="panel" />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="pixel-border rounded bg-panel/70 p-4">
@@ -136,7 +144,20 @@ export default function SettingsPage() {
             </div>
             <div>
               <dt className="text-muted">Default chat ID</dt>
-              <dd className="mt-1 text-foreground">{defaultChatId}</dd>
+              <dd className="mt-1 text-foreground">
+                {defaultChatId}
+                {telegramChat.source === "registered" ? (
+                  <span className="ml-2 text-matrix">(auto from /start)</span>
+                ) : null}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted">Polling mode</dt>
+              <dd className="mt-1 text-foreground">
+                {telegramPolling
+                  ? "● Enabled — worker long-polls Telegram (no webhook needed)"
+                  : "○ Disabled — set TELEGRAM_POLLING=true for local dev"}
+              </dd>
             </div>
             <div>
               <dt className="text-muted">Webhook</dt>
@@ -150,7 +171,11 @@ export default function SettingsPage() {
             <p className="mt-2 font-mono text-xs text-muted">
               /status · /project &lt;id&gt; · /agents · /approve &lt;id&gt; · /reject &lt;id&gt; ·
               /run &lt;project-id&gt; · /pause &lt;project-id&gt; · /resume &lt;project-id&gt; ·
-              /blocked
+              /halt · /resume-all ·
+              /blocked · /chat &lt;msg&gt;
+            </p>
+            <p className="mt-2 font-mono text-xs text-matrix-dim">
+              Любой текст без / — чат с Root Orchestrator (тот же поток, что в приложении).
             </p>
           </div>
           <p className="mt-4 text-xs text-muted">

@@ -67,6 +67,9 @@ export async function enqueueOrchestration(
   name: OrchestrationJobName,
   data: OrchestrationJobData,
 ) {
+  const { assertOrchestrationAllowed } = await import("@/lib/orchestration/halt");
+  await assertOrchestrationAllowed();
+
   await getOrchestrationQueue().add(name, data, {
     removeOnComplete: 100,
     removeOnFail: 200,
@@ -86,9 +89,10 @@ export function createProjectionWorker(
 export function createOrchestrationWorker(
   handler: (job: Job<OrchestrationJobData>) => Promise<void>,
 ) {
+  const concurrency = Number(process.env.ORCHESTRATION_CONCURRENCY ?? 4);
   return new Worker<OrchestrationJobData>(
     QUEUE_NAMES.ORCHESTRATION,
     handler,
-    { connection: getRedisConnection() },
+    { connection: getRedisConnection(), concurrency },
   );
 }

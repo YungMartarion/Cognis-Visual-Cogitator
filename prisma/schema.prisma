@@ -118,6 +118,17 @@ enum MemoryScope {
   RUN
 }
 
+enum MessageDirection {
+  OPERATOR_TO_AGENT
+  AGENT_TO_OPERATOR
+}
+
+enum AchievementTier {
+  BRONZE
+  SILVER
+  GOLD
+}
+
 // ─── Auth (single-user local) ────────────────────────────────────────────────
 
 model User {
@@ -147,6 +158,7 @@ model Project {
   approvalRequests   ApprovalRequest[]
   metricSnapshots    MetricSnapshot[]
   workspaceMemories  MemoryEntry[]     @relation("WorkspaceMemory")
+  agentMessages      AgentMessage[]
 }
 
 model Repo {
@@ -248,8 +260,10 @@ model Agent {
   boards        Board[]
   artifacts     Artifact[]
   memories      MemoryEntry[]  @relation("AgentMemory")
+  messages      AgentMessage[]
   subagentLinks SubagentLink[] @relation("ParentAgent")
   childLinks    SubagentLink[] @relation("ChildAgent")
+  achievements  AgentAchievement[]
 
   @@index([projectId])
   @@index([role])
@@ -272,10 +286,28 @@ model AgentRun {
   task          Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
   artifacts     Artifact[]
   memories      MemoryEntry[]  @relation("RunMemory")
+  messages      AgentMessage[]
   subagentLinks SubagentLink[]
 
   @@index([agentId])
   @@index([taskId])
+}
+
+model AgentMessage {
+  id        String           @id @default(cuid())
+  agentId   String
+  projectId String
+  direction MessageDirection
+  content   String
+  runId     String?
+  createdAt DateTime         @default(now())
+
+  agent   Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  project Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  run     AgentRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@index([agentId, createdAt])
+  @@index([projectId])
 }
 
 model SubagentLink {
@@ -412,6 +444,36 @@ model MemoryEntry {
   @@index([scope])
   @@index([projectId])
   @@index([agentId])
+}
+
+// ─── Achievements ────────────────────────────────────────────────────────────
+
+model AchievementDefinition {
+  id          String          @id
+  title       String
+  description String
+  icon        String
+  tier        AchievementTier @default(BRONZE)
+  sortOrder   Int             @default(0)
+  rule        Json
+  createdAt   DateTime        @default(now())
+
+  unlocks AgentAchievement[]
+}
+
+model AgentAchievement {
+  id            String   @id @default(cuid())
+  agentId       String
+  achievementId String
+  unlockedAt    DateTime @default(now())
+  eventId       String?
+
+  agent       Agent                 @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  achievement AchievementDefinition @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, achievementId])
+  @@index([agentId])
+  @@index([achievementId])
 }
 
 // ─── Event Store (append-only) ───────────────────────────────────────────────

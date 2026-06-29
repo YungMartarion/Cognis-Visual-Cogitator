@@ -1,8 +1,10 @@
 # Cognis Visual Cogitator
 
-Internal AI agent control plane for orchestrating fixed-role agents in a Cursor-style development workflow.
+**Cognis Visual Cogitator** — internal AI agent control plane for orchestrating fixed-role agents in a Cursor-style development workflow.
 
-**Cognis Visual Cogitator** implements the [control plane blueprint](docs/blueprint.md): Mission Control dashboard, per-agent boards, canvas, pixel-art office mode, Telegram control, and an append-only event backbone.
+> **Project handbook (EN):** [docs/en/PROJECT.md](docs/en/PROJECT.md) · **PDF (EN):** [docs/en/Cognis-Visual-Cogitator.pdf](docs/en/Cognis-Visual-Cogitator.pdf) · **Docs index:** [docs/README.md](docs/README.md) · **Handbook (RU):** [docs/ru/PROJECT.md](docs/ru/PROJECT.md)
+
+Implements the [control plane blueprint](docs/blueprint.md): Mission Control dashboard, per-agent boards, canvas, pixel-art office mode, Telegram control, halt/resume, in-app agent chat, Cursor SDK, and an append-only event backbone.
 
 ## Stack
 
@@ -107,6 +109,7 @@ Health check: [http://localhost:3000/api/health](http://localhost:3000/api/healt
 | Append-only events + projections | ✅ |
 | Structured agent executor (SDK-ready interface) | ✅ |
 | Cursor SDK backend (`@cursor/sdk`, optional) | ✅ |
+| In-app operator ↔ agent chat | ✅ |
 | Socket.IO realtime with reconnect | ✅ |
 | E2E smoke script | ✅ |
 
@@ -199,10 +202,13 @@ The client hook reconnects automatically on disconnect and refreshes the page on
 
 ```bash
 npm run lint
+npm run typecheck
 npm run build
 curl http://localhost:3000/api/health
 npm run smoke   # worker must be running
 ```
+
+**CI:** GitHub Actions runs the same gates on every push/PR to `main` (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [smoke DevOps runbook](docs/projects/smoke-1782673075284/runbook-devops.md)).
 
 ## UI Routes
 
@@ -211,7 +217,7 @@ npm run smoke   # worker must be running
 | `/` | Mission Control — queue health, approval latency, bottleneck hint, event stream |
 | `/projects` | Project list and create |
 | `/agents` | Agent directory with status badges |
-| `/agents/[id]` | Per-agent board, logs, memory, artifacts, metrics + trend |
+| `/agents/[id]` | Per-agent board, logs, memory, artifacts, metrics + trend, **operator chat** |
 | `/artifacts` | Searchable artifact library |
 | `/events` | Paginated audit timeline |
 | `/canvas` | Dependency graph, architecture stub, whiteboard notes |
@@ -228,6 +234,7 @@ npm run smoke   # worker must be running
 | `/api/projects/[id]/request-approval` | POST | Request operator approval |
 | `/api/approvals/[id]/approve` | POST | Grant approval → queue wave |
 | `/api/agents` | GET | List agents (`?projectId`) |
+| `/api/agents/[id]/messages` | GET, POST | Agent chat history / send operator message |
 | `/api/mission-control/stats` | GET | Queue health, bottleneck, approval latency |
 | `/api/telegram/webhook` | POST | Telegram webhook handler |
 
@@ -263,14 +270,30 @@ Use Cognis as the **control plane** and Cursor as the **execution surface** — 
 
 Without `CURSOR_API_KEY`, orchestration uses the simulated executor (demo/smoke friendly).
 
+## Communicating with agents
+
+Use **in-app chat** to talk to fixed-role agents without launching an orchestration wave:
+
+1. Open **Agents** → pick an agent, or click a desk in **Office mode** (`/office`).
+2. Type in **Operator Chat · Чат с агентом** and press **Отправить / Send**.
+3. Replies include project context, current task, and recent memory. With `CURSOR_API_KEY`, chat uses a lightweight Cursor SDK prompt; otherwise you get a role-based simulated reply.
+4. History is stored in `AgentMessage`, emitted as `AgentMessageSent` / `AgentMessageReceived`, and refreshes live via Socket.IO room `aggregate:{agentId}`.
+
+Chat does **not** bypass the approval gate — assign work through Plan → Approve → Wave for full runs.
+
+Details: [docs/agent-chat-flow.md](docs/agent-chat-flow.md) (EN + RU).
+
 See [docs/cursor-integration.md](docs/cursor-integration.md) for full setup and troubleshooting.
 
 ## Related Documents
 
+- **[Project handbook (EN)](docs/en/PROJECT.md)** — comprehensive operator/developer reference
+- **[Project guide (RU)](docs/ru/PROJECT.md)** — Russian handbook (same scope)
+- [Docs index](docs/README.md) — all documentation
 - [Blueprint](docs/blueprint.md) — product definition and MVP scope
 - [Architecture](docs/architecture.md) — modules, event flow, agent model
 - [Cursor IDE integration](docs/cursor-integration.md) — SDK setup (EN + RU)
-- [Cursor integration](docs/cursor-integration.md) — SDK setup and task flow
+- [Agent chat flow](docs/agent-chat-flow.md) — in-app operator ↔ agent chat (EN + RU)
 
 ## License
 

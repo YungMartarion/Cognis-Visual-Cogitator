@@ -3,6 +3,7 @@ import {
   type OrchestrationJobData,
   type OrchestrationJobName,
 } from "@/lib/orchestration/queue";
+import { isSystemHalted } from "@/lib/orchestration/halt";
 import {
   assignAgent,
   planProject,
@@ -13,6 +14,11 @@ import { queueWave } from "@/lib/orchestration/wave";
 import type { Job } from "bullmq";
 
 async function handleOrchestrationJob(job: Job<OrchestrationJobData>) {
+  if (await isSystemHalted()) {
+    console.log(`[orchestration] skipped job ${job.name}/${job.id} — system halted`);
+    return;
+  }
+
   const name = job.name as OrchestrationJobName;
   const { projectId, taskId, agentId, waveId, correlationId } = job.data;
 

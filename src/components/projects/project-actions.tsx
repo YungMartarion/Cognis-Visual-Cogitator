@@ -49,6 +49,8 @@ export function ProjectActions({
   const canPlan = status === "DRAFT" || status === "PLANNING";
   const canRequestApproval = status === "AWAITING_APPROVAL" && !hasPendingApproval;
   const canLaunchWave = status === "ACTIVE";
+  const canPause = status === "ACTIVE";
+  const canResume = status === "PAUSED";
 
   return (
     <div className="pixel-border rounded bg-panel/70 p-4 space-y-3">
@@ -104,6 +106,32 @@ export function ProjectActions({
             className="rounded border border-matrix px-3 py-1.5 font-mono text-xs text-matrix hover:bg-panel disabled:opacity-50"
           >
             {loading === "wave" ? "Launching…" : "Launch Wave"}
+          </button>
+        ) : null}
+
+        {canPause ? (
+          <button
+            type="button"
+            disabled={!!loading}
+            onClick={() =>
+              runAction("pause", `/api/projects/${projectId}/pause`)
+            }
+            className="rounded border border-amber/50 px-3 py-1.5 font-mono text-xs text-amber hover:border-amber disabled:opacity-50"
+          >
+            {loading === "pause" ? "Pausing…" : "Pause Project"}
+          </button>
+        ) : null}
+
+        {canResume ? (
+          <button
+            type="button"
+            disabled={!!loading}
+            onClick={() =>
+              runAction("resume", `/api/projects/${projectId}/resume`)
+            }
+            className="rounded border border-matrix px-3 py-1.5 font-mono text-xs text-matrix hover:bg-panel disabled:opacity-50"
+          >
+            {loading === "resume" ? "Resuming…" : "Resume Project"}
           </button>
         ) : null}
       </div>

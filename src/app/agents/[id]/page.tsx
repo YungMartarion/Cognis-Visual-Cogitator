@@ -6,6 +6,11 @@ import { KanbanBoard } from "@/components/boards/kanban-board";
 import { AgentStatusBadge } from "@/components/agents/agent-status-badge";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { MetricSparkline } from "@/components/metrics/metric-sparkline";
+import { listAgentMessages } from "@/lib/agents/chat-queries";
+import { AgentChatPanel } from "@/components/agents/agent-chat-panel";
+import { AgentAchievementsPanel } from "@/components/agents/agent-achievements-panel";
+import { getAgentAchievements } from "@/lib/achievements/queries";
+import { evaluateAndUnlockAchievements } from "@/lib/achievements/service";
 import { RealtimeRefresh } from "@/components/realtime/realtime-refresh";
 import { AGENT_ROLE_LABELS } from "@/lib/constants";
 import { MemoryScope } from "@/generated/prisma/client";
@@ -26,6 +31,9 @@ export default async function AgentDetailPage({ params }: PageProps) {
 
   const metrics = await getLatestAgentMetrics(id);
   const throughputTrend = await getAgentMetricTrend(id);
+  const initialMessages = await listAgentMessages(id);
+  await evaluateAndUnlockAchievements(id);
+  const achievements = await getAgentAchievements(id);
   const workspaceMemories = agent.memories.filter((m) => m.scope === MemoryScope.AGENT);
   const runMemories = agent.memories.filter((m) => m.scope === MemoryScope.RUN);
 
@@ -82,6 +90,18 @@ export default async function AgentDetailPage({ params }: PageProps) {
           />
         </div>
       ) : null}
+
+      <section className="pixel-border rounded bg-panel/70 p-4">
+        <h3 className="font-mono text-sm uppercase tracking-[0.15em] text-matrix">
+          Imperial Commendations
+        </h3>
+        <div className="mt-4">
+          <AgentAchievementsPanel
+            achievements={achievements.catalog}
+            stats={achievements.stats}
+          />
+        </div>
+      </section>
 
       <section className="pixel-border rounded bg-panel/70 p-4">
         <h3 className="font-mono text-sm uppercase tracking-[0.15em] text-matrix">
@@ -162,6 +182,46 @@ export default async function AgentDetailPage({ params }: PageProps) {
           </div>
         </section>
       </div>
+
+      <section className="pixel-border rounded bg-panel/70 p-4">
+        {agent.role === "ORCHESTRATOR" ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-mono text-sm uppercase tracking-[0.15em] text-matrix">
+                  Orchestrator Chat
+                </h3>
+                <p className="mt-1 text-sm text-muted">
+                  Full agent workflow (bridge-first) lives on the dedicated chat screen.
+                </p>
+              </div>
+              <Link
+                href={`/projects/${agent.project.id}/chat`}
+                className="rounded border border-matrix/40 px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-matrix transition hover:border-matrix hover:bg-matrix/10"
+              >
+                Open in Chat →
+              </Link>
+            </div>
+            <p className="font-mono text-xs text-muted">
+              {initialMessages.length} messages in thread ·{" "}
+              <Link
+                href={`/projects/${agent.project.id}/chat`}
+                className="text-matrix-dim hover:text-matrix"
+              >
+                Continue in Orchestrator Chat
+              </Link>
+            </p>
+          </div>
+        ) : (
+          <AgentChatPanel
+            agentId={agent.id}
+            agentName={agent.displayName}
+            agentRole={agent.role}
+            projectId={agent.project.id}
+            initialMessages={initialMessages}
+          />
+        )}
+      </section>
 
       <section className="pixel-border rounded bg-panel/70 p-4">
         <div className="mb-4 flex items-center justify-between">
